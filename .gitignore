@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.env
+.pytest_cache/
+.DS_Store
+Thumbs.db
+artifacts/*
+!artifacts/.gitkeep
+reports/*
+!reports/.gitkeep
+data/customers.csv
