@@ -1,7 +1,9 @@
 import json
 import joblib
 import matplotlib.pyplot as plt
+import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score, roc_auc_score,
@@ -16,6 +18,44 @@ from .config import (
 )
 from .data import load_dataset
 from .features import build_preprocessor
+
+
+def save_feature_importance(model, x_test, y_test):
+    """Save permutation feature importance for the selected fitted model."""
+    result = permutation_importance(
+        model,
+        x_test,
+        y_test,
+        scoring="roc_auc",
+        n_repeats=10,
+        random_state=42,
+        n_jobs=-1,
+    )
+
+    importance = pd.DataFrame({
+        "feature": x_test.columns,
+        "importance_mean": result.importances_mean,
+        "importance_std": result.importances_std,
+    }).sort_values("importance_mean", ascending=False)
+
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    importance.to_csv(REPORT_DIR / "feature_importance.csv", index=False)
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+    ax.barh(
+        importance["feature"],
+        importance["importance_mean"],
+        xerr=importance["importance_std"],
+        capsize=3,
+    )
+    ax.set_xlabel("Mean decrease in ROC-AUC")
+    ax.set_title("Permutation Feature Importance")
+    ax.invert_yaxis()
+    fig.tight_layout()
+    fig.savefig(REPORT_DIR / "feature_importance.png", dpi=160, bbox_inches="tight")
+    plt.close(fig)
+
+    return importance
 
 
 def train(data_path=DATA_PATH):
@@ -80,6 +120,8 @@ def train(data_path=DATA_PATH):
     output["churn_probability"] = probability.round(4)
     output.to_csv(PREDICTIONS_PATH, index=False)
 
+    save_feature_importance(model, x_test, y_test)
+
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
     ConfusionMatrixDisplay.from_predictions(y_test, predicted, ax=axes[0], colorbar=False)
     RocCurveDisplay.from_predictions(y_test, probability, ax=axes[1])
@@ -90,6 +132,7 @@ def train(data_path=DATA_PATH):
     print(f"Selected model: {selected}")
     print(json.dumps(metrics["test_metrics"], indent=2))
     print(f"Model saved to: {MODEL_PATH}")
+    print(f"Feature importance saved to: {REPORT_DIR / 'feature_importance.csv'}")
     return metrics
 
 
